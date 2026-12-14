@@ -296,6 +296,9 @@ if (EMSCRIPTEN)
         -sINITIAL_MEMORY=64MB
         # the XML parser and the routing algorithms recurse deeply
         -sSTACK_SIZE=8MB
+        # SUMO allocates many small objects every step, mimalloc is about 10-25% faster
+        # per step than the default dlmalloc (same simulation output)
+        -sMALLOC=mimalloc
         # libsumo reads its input from (and writes its output to) files
         -sFORCE_FILESYSTEM=1
         -sEXPORTED_RUNTIME_METHODS=FS
