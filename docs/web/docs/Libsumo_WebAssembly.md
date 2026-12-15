@@ -77,6 +77,8 @@ smoke test in
 
 - Everything returning a list gives a plain JavaScript `Array`, and a plain
   array is accepted wherever a list is expected. Nothing has to be freed by hand.
+  Functions which take either a single value or a list, like
+  `Vehicle.setRoute` or `Lane.setAllowed`, accept both.
 - Result structures are plain objects, a position is `{x, y, z}`, a colour is
   `{r, g, b, a}`. Pairs become two element arrays, maps become objects.
   `Vehicle.getLeader` and `Vehicle.getFollower` return `{id, dist}`, with
