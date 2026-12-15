@@ -1,0 +1,105 @@
+name: wasm
+
+on:
+  push:
+    paths:
+      - 'src/**'
+      - 'build_config/wasm/**'
+      - 'tools/build_config/libsumoWasmBindings.py'
+      - 'tests/complex/traci/misc/wasm_example/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/wasm.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'build_config/wasm/**'
+      - 'tools/build_config/libsumoWasmBindings.py'
+      - 'tests/complex/traci/misc/wasm_example/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/wasm.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  EMSDK_VERSION: 7.0.5
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+    - name: Cloning SUMO
+      uses: actions/checkout@v7
+      with:
+        path: sumo
+
+    - name: Installing the Emscripten SDK
+      run: |
+        git clone --depth 1 https://github.com/emscripten-core/emsdk.git
+        emsdk/emsdk install $EMSDK_VERSION
+        emsdk/emsdk activate $EMSDK_VERSION
+
+    - name: Caching the dependencies
+      id: deps-cache
+      uses: actions/cache@v6
+      with:
+        path: ~/sumo-wasm-deps
+        key: wasm-deps-${{ env.EMSDK_VERSION }}-${{ hashFiles('sumo/build_config/wasm/build_dependencies.sh', 'sumo/build_config/wasm/common.sh') }}
+
+    - name: Building the dependencies
+      if: steps.deps-cache.outputs.cache-hit != 'true'
+      run: |
+        source emsdk/emsdk_env.sh
+        sumo/build_config/wasm/build_dependencies.sh ~/sumo-wasm-deps
+
+    - name: Building libsumo
+      run: |
+        source emsdk/emsdk_env.sh
+        WASM_BUILD_DIR=$GITHUB_WORKSPACE/build-wasm sumo/build_config/wasm/build.sh ~/sumo-wasm-deps
+
+    - name: Testing libsumo
+      run: |
+        source emsdk/emsdk_env.sh
+        node sumo/build_config/wasm/test_libsumo.js build-wasm/bin/libsumo.js
+
+    - name: Uploading the module
+      uses: actions/upload-artifact@v7
+      with:
+        name: libsumo-wasm
+        path: |
+          build-wasm/bin/libsumo.js
+          build-wasm/bin/libsumo.wasm
+
+  browsers:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+
+    steps:
+    - name: Cloning SUMO
+      uses: actions/checkout@v7
+      with:
+        path: sumo
+
+    - name: Downloading the module
+      uses: actions/download-artifact@v8
+      with:
+        name: libsumo-wasm
+        path: build-wasm/bin
+
+    - name: Installing Playwright and ${{ matrix.browser }}
+      run: |
+        mkdir playwright && cd playwright
+        npm install playwright
+        npx playwright install --with-deps ${{ matrix.browser }}
+
+    - name: Testing libsumo in ${{ matrix.browser }}
+      run: NODE_PATH=$GITHUB_WORKSPACE/playwright/node_modules node sumo/build_config/wasm/test_browser.js build-wasm/bin/libsumo.js ${{ matrix.browser }}
