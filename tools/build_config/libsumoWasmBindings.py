@@ -155,6 +155,18 @@ def parse_domain(src_dir, domain, macros):
     return functions
 
 
+def arg_kind(cpp_type):
+    """the kind of JavaScript value expected for a parameter: s(tring), a(rray), n(umber) or o(bject)"""
+    cpp_type = cpp_type.replace(' ', '')
+    if "std::vector" in cpp_type or "TraCIPositionVector" in cpp_type:
+        return "a"
+    if "std::string" in cpp_type:
+        return "s"
+    if "libsumo::" in cpp_type:
+        return "o"
+    return "n"
+
+
 def js_default(value, constants):
     """translates a C++ default argument into a JavaScript value (as JSON)"""
     if re.match(r'^-?\d+(\.\d*)?$', value):
@@ -197,8 +209,9 @@ def main(src_dir, output):
                 continue
             functions.setdefault(name, []).append((result, params))
         for name, variants in functions.items():
-            # overloads (only Simulation.subscribe and Simulation.getSubscriptionResults) are
-            # registered under numbered names, libsumo_wasm_post.js picks one by the arguments
+            # overloads (Simulation.subscribe, Simulation.getSubscriptionResults, Vehicle.setRoute and
+            # the string / list variants of Edge and Lane setAllowed / setDisallowed) are registered
+            # under numbered names, libsumo_wasm_post.js picks one by the number and kinds of the arguments
             api[js_name][name] = []
             for index, (result, params) in enumerate(variants):
                 bound_name = name if len(variants) == 1 else "%s__%s" % (name, index)
@@ -209,8 +222,7 @@ def main(src_dir, output):
                     target = "static_cast<%s>(&libsumo::%s::%s)" % (signature, domain, name)
                 cpp.append('    .class_function("%s", &Guard<%s>::call)' % (bound_name, target))
                 required = len([p for p in params if p[2] is None])
-                first_is_string = bool(params) and "std::string" in params[0][0]
-                api[js_name][name].append([bound_name, len(params), required, first_is_string,
+                api[js_name][name].append([bound_name, len(params), required, "".join(arg_kind(p[0]) for p in params),
                                            [js_default(p[2], constants) for p in params[required:]]])
         cpp[-1] += ";"
         cpp.append("}")

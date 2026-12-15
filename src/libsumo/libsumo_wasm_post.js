@@ -37,16 +37,31 @@
         return variants.map(([, total, required]) => required === total ? `${total}` : `${required} to ${total}`).join(' or ');
     }
 
+    function matches(value, kind) {
+        switch (kind) {
+            case 's': return typeof value === 'string';
+            case 'a': return Array.isArray(value);
+            case 'n': return typeof value === 'number' || typeof value === 'boolean';
+            default: return typeof value === 'object' && value !== null && !Array.isArray(value);
+        }
+    }
+
     function wrap(domainName, name, domain, variants) {
-        const targets = variants.map(([boundName, total, required, firstIsString, defaults]) =>
-            ({fn: domain[boundName], total, required, firstIsString, defaults}));
+        const targets = variants.map(([boundName, total, required, kinds, defaults]) =>
+            ({fn: domain[boundName], total, required, kinds, defaults}));
         const wrapped = function (...args) {
+            // the first overload whose argument count and kinds fit, else the first whose count fits
+            // (the binding then reports the wrong argument)
             let target = null;
             for (const candidate of targets) {
-                if (args.length >= candidate.required && args.length <= candidate.total &&
-                        (targets.length === 1 || args.length === 0 || (typeof args[0] === 'string') === candidate.firstIsString)) {
-                    target = candidate;
-                    break;
+                if (args.length >= candidate.required && args.length <= candidate.total) {
+                    if (targets.length === 1 || args.every((arg, i) => matches(arg, candidate.kinds[i]))) {
+                        target = candidate;
+                        break;
+                    }
+                    if (target === null) {
+                        target = candidate;
+                    }
                 }
             }
             if (target === null) {
