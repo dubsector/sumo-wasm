@@ -306,9 +306,6 @@ if (EMSCRIPTEN)
         -sINITIAL_MEMORY=64MB
         # the XML parser and the routing algorithms recurse deeply
         -sSTACK_SIZE=8MB
-        # SUMO allocates many small objects every step, mimalloc is about 10-25% faster
-        # per step than the default dlmalloc (same simulation output)
-        -sMALLOC=mimalloc
         # libsumo reads its input from (and writes its output to) files
         -sFORCE_FILESYSTEM=1
         -sEXPORTED_RUNTIME_METHODS=FS
@@ -323,5 +320,11 @@ if (EMSCRIPTEN)
     set_target_properties(libsumojs PROPERTIES LINK_DEPENDS "${WASM_API}.js;${CMAKE_CURRENT_SOURCE_DIR}/libsumo_wasm_post.js")
     if (WASM_ES6_MODULE)
         target_link_options(libsumojs PRIVATE -sEXPORT_ES6=1)
+    endif ()
+    # SUMO allocates many small objects every step, mimalloc is about 10-25% faster
+    # per step than the default dlmalloc (same simulation output);
+    # the sanitizers bring their own allocator and do not work with it
+    if (NOT CMAKE_CXX_FLAGS MATCHES "-fsanitize")
+        target_link_options(libsumojs PRIVATE -sMALLOC=mimalloc)
     endif ()
 endif ()
