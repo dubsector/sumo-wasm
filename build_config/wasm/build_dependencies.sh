@@ -28,16 +28,26 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 WORKDIR="${WASM_DEPS_WORKDIR:-$PREFIX/src}"
 ZLIB_VERSION="${ZLIB_VERSION:-v1.3.1}"
 XERCES_VERSION="${XERCES_VERSION:-v3.2.5}"
+# the commits the default tags have to point to, a moved tag is refused
+# (set the matching *_COMMIT as well when overriding a version)
+ZLIB_COMMIT="${ZLIB_COMMIT:-51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf}"
+XERCES_COMMIT="${XERCES_COMMIT:-53c16411466bf90c62617831fe92ed0f41e70882}"
 
 mkdir -p "$WORKDIR"
 
 # clone, cross compile and install one dependency, any further arguments are
 # passed on to cmake
 build_dep() {
-    local name="$1" url="$2" tag="$3"
-    shift 3
+    local name="$1" url="$2" tag="$3" commit="$4"
+    shift 4
     if [ ! -d "$WORKDIR/$name" ]; then
         git clone --depth 1 -b "$tag" "$url" "$WORKDIR/$name"
+    fi
+    local actual
+    actual="$(git -C "$WORKDIR/$name" rev-parse HEAD)"
+    if [ "$actual" != "$commit" ]; then
+        echo "$name: $tag is commit $actual, expected $commit - refusing to build it" >&2
+        exit 1
     fi
     emcmake cmake -S "$WORKDIR/$name" -B "$WORKDIR/$name/build-wasm" \
         -DCMAKE_BUILD_TYPE=Release \
@@ -50,14 +60,14 @@ build_dep() {
 }
 
 # zlib is optional for SUMO but without it no gzipped input or output works
-build_dep zlib https://github.com/madler/zlib.git "$ZLIB_VERSION"
+build_dep zlib https://github.com/madler/zlib.git "$ZLIB_VERSION" "$ZLIB_COMMIT"
 # zlib installs stub shared libraries which would be preferred by find_package
 rm -f "$PREFIX"/lib/libz.so*
 
 # Xerces-C is the XML parser of SUMO and therefore mandatory. Threads and the
 # network accessor are unavailable in the browser sandbox, the iconv transcoder
 # is the only one which works with the Emscripten libc.
-build_dep xerces-c https://github.com/apache/xerces-c.git "$XERCES_VERSION" \
+build_dep xerces-c https://github.com/apache/xerces-c.git "$XERCES_VERSION" "$XERCES_COMMIT" \
     -Dnetwork=OFF \
     -Dthreads=OFF \
     -Dtranscoder=gnuiconv \
