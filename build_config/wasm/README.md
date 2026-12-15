@@ -14,7 +14,7 @@ The build produces two files:
 ## Prerequisites
 
 * the [Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html)
-  (`./emsdk install latest && ./emsdk activate latest`, verified with 6.0.9)
+  (`./emsdk install latest && ./emsdk activate latest`, verified with 6.0.9 and 7.0.5)
 * CMake 3.18 or newer, Python 3 and a native C++ toolchain (used for the build tooling)
 * Node.js, if you want to run the test below
 
@@ -81,6 +81,18 @@ important parts of the API:
 ```bash
 node test_libsumo.js ../../build-wasm/bin/libsumo.js
 ```
+
+The same scenario can be run in real browsers with
+[Playwright](https://playwright.dev) (`npm install playwright` and
+`npx playwright install` first); the arguments after the module select the
+browsers, all three are tested by default:
+
+```bash
+node test_browser.js ../../build-wasm/bin/libsumo.js chromium firefox webkit
+```
+
+The GitHub workflow `.github/workflows/wasm.yml` builds the module and runs
+both tests, the browser test in Chromium, Firefox and WebKit.
 
 The browser demo draws the network and the moving vehicles on a canvas. Copy
 the module next to it and serve the directory over HTTP (`file://` URLs cannot
