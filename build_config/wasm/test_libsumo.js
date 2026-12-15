@@ -159,10 +159,27 @@ createLibsumo().then((libsumo) => {
         libsumo.Vehicle.getSpeed('no-such-vehicle');
         assert.fail('asking for an unknown vehicle should throw');
     } catch (error) {
+        if (error instanceof assert.AssertionError) {
+            throw error;
+        }
         assert.ok(error instanceof Error, 'libsumo errors should be Error instances');
+        assert.strictEqual(error.name, 'TraCIError', 'libsumo errors should be named TraCIError');
         assert.ok(error.message.length > 0, 'libsumo errors should carry a message');
         console.log(`error handling: ${error.name}: ${error.message}`);
     }
+
+    // --- many errors in a row do not exhaust the WebAssembly stack ---
+    for (let i = 0; i < 1000000; i++) {
+        try {
+            libsumo.Vehicle.getSpeed('no-such-vehicle');
+        } catch (error) {
+            // expected
+        }
+    }
+    libsumo.Simulation.step(0);
+
+    // --- a wrong number of arguments is reported as such ---
+    assert.throws(() => libsumo.Vehicle.getSpeed(), /expects 1 argument/);
 
     // --- writing output works through the in memory file system ---
     libsumo.Simulation.saveState('/scenario/state.xml');

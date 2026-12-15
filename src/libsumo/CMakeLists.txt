@@ -293,6 +293,8 @@ if (EMSCRIPTEN)
         -lembind
         # SUMO networks and demand easily exceed the default heap
         -sALLOW_MEMORY_GROWTH=1
+        # the wasm32 limit instead of the 2 GB default, large networks need it
+        -sMAXIMUM_MEMORY=4GB
         -sINITIAL_MEMORY=64MB
         # the XML parser and the routing algorithms recurse deeply
         -sSTACK_SIZE=8MB
@@ -307,6 +309,9 @@ if (EMSCRIPTEN)
         # the default also includes the standalone shell, which we never target
         -sENVIRONMENT=web,worker,node
     )
+    # throws the errors parked by libsumo_wasm.cpp and checks the argument counts
+    target_link_options(libsumojs PRIVATE --post-js ${CMAKE_CURRENT_SOURCE_DIR}/libsumo_wasm_post.js)
+    set_target_properties(libsumojs PROPERTIES LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/libsumo_wasm_post.js)
     if (WASM_ES6_MODULE)
         target_link_options(libsumojs PRIVATE -sEXPORT_ES6=1)
     endif ()
