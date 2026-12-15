@@ -81,7 +81,8 @@ smoke test in
 - Optional arguments do not exist, since embind cannot express default values.
   Every parameter of a bound function has to be passed. For the most common
   calls a shorter signature is bound instead, for example
-  `Vehicle.getPosition(vehID)`.
+  `Vehicle.getPosition(vehID)`. Calling a function with the wrong number of
+  arguments throws a `TypeError` naming the expected count.
 - Subscriptions are not bound. Since there is no socket in between, calling the
   getters in a loop is cheap.
 
@@ -89,6 +90,7 @@ smoke test in
 
 In addition to the [general libsumo limitations](Libsumo.md#limitations):
 
+- the WebAssembly memory is limited to 4 GB
 - the module is single threaded, so `--threads` and
   `--device.rerouting.threads` have to stay at 1
 - there is no GUI, `libsumo.GUI` and [sumo-gui](sumo-gui.md) are not part of

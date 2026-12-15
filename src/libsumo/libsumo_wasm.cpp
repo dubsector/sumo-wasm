@@ -25,6 +25,7 @@
 #include <stdexcept>
 #include <type_traits>
 
+#include <emscripten/em_asm.h>
 #include <emscripten/bind.h>
 #include <emscripten/val.h>
 
@@ -44,6 +45,8 @@
 #include <libsumo/TrafficLight.h>
 #include <libsumo/Vehicle.h>
 #include <libsumo/VehicleType.h>
+#include <utils/common/MsgHandler.h>
+#include <utils/common/iodevices/OutputDevice_String.h>
 
 using emscripten::val;
 
@@ -53,22 +56,23 @@ using emscripten::val;
 // ===========================================================================
 namespace {
 
-/** @brief Turns the exception being handled into a proper JavaScript Error.
+/** @brief Hands the message of the exception being handled to JavaScript.
  *
- * Without this every libsumo error would reach JavaScript as an opaque
- * WebAssembly.Exception without any readable message.
+ * The error is not thrown from here: a JavaScript exception unwinding through
+ * WebAssembly frames skips their epilogues, so every such throw would leak a
+ * bit of the WebAssembly stack until it overflows into the heap. Instead the
+ * message is parked in the module and the JavaScript wrapper installed by
+ * libsumo_wasm_post.js throws it as an Error once the call has returned.
  */
-[[noreturn]] void
-rethrowCurrentAsJsError() {
+void
+recordCurrentError() {
     std::string what = "unknown libsumo error";
     try {
         throw;
     } catch (const std::exception& e) {
         what = e.what();
     } catch (...) {}
-    val error = val::global("Error").new_(what);
-    error.set("name", std::string("TraCIError"));
-    error.throw_();
+    EM_ASM({ Module["__libsumoError"] = UTF8ToString($0); }, what.c_str());
 }
 
 
@@ -78,10 +82,11 @@ template <typename T> constexpr bool isVector<std::vector<T> > = true;
 
 /** @brief Wraps a libsumo function for embind.
  *
- * C++ exceptions surface as JavaScript errors and results which would need an
- * embind wrapper object the caller has to free by hand become plain JavaScript
- * values instead: a std::vector becomes an Array, a position vector an Array
- * of positions.
+ * C++ exceptions are caught here and reported to JavaScript (see
+ * recordCurrentError), the value returned in that case is never seen by the
+ * caller. Results which would need an embind wrapper object the caller has to
+ * free by hand become plain JavaScript values instead: a std::vector becomes an
+ * Array, a position vector an Array of positions.
  */
 template <auto F> struct Guard;
 
@@ -100,7 +105,14 @@ struct Guard<F> {
                 return F(args...);
             }
         } catch (...) {
-            rethrowCurrentAsJsError();
+            recordCurrentError();
+            if constexpr (std::is_void_v<R>) {
+                return;
+            } else if constexpr (isVector<Result> || std::is_same_v<Result, libsumo::TraCIPositionVector>) {
+                return val::undefined();
+            } else {
+                return Result{};
+            }
         }
     }
 };
@@ -235,8 +247,21 @@ void setActionStepLength(const std::string& objectID, double actionStepLength) {
 }
 
 // --- Simulation ---
+/// @brief loads, reporting the errors SUMO printed on the way instead of only "Process Error"
 void simulationLoad(const val& args) {
-    libsumo::Simulation::load(toStringVector(args));
+    OutputDevice_String errors;
+    MsgHandler::getErrorInstance()->addRetriever(&errors);
+    try {
+        libsumo::Simulation::load(toStringVector(args));
+    } catch (const std::exception& e) {
+        MsgHandler::getErrorInstance()->removeRetriever(&errors);
+        std::string details = errors.getString();
+        while (!details.empty() && (details.back() == '\n' || details.back() == '\r')) {
+            details.pop_back();
+        }
+        throw libsumo::TraCIException(details.empty() ? e.what() : std::string(e.what()) + ": " + details);
+    }
+    MsgHandler::getErrorInstance()->removeRetriever(&errors);
 }
 
 void simulationClose() {
