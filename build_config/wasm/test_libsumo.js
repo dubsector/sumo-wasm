@@ -24,7 +24,9 @@ const path = require('path');
 const assert = require('assert');
 
 const modulePath = path.resolve(process.argv[2] || path.join(__dirname, '..', '..', 'build-wasm', 'bin', 'libsumo.js'));
-const scenarioDir = path.resolve(process.argv[3] || path.join(__dirname, 'example'));
+// the scenario is a regular test, whose expected output (from the native build) this test compares with
+const scenarioDir = path.resolve(process.argv[3] || path.join(__dirname, '..', '..', 'tests', 'complex', 'traci', 'misc', 'wasm_example'));
+const expectedOutput = fs.readFileSync(path.join(scenarioDir, 'output.complex'), 'utf8');
 
 const createLibsumo = require(modulePath);
 
@@ -37,13 +39,15 @@ createLibsumo().then((libsumo) => {
     // the simulation reads its input from the in memory file system
     libsumo.FS.mkdir('/scenario');
     for (const name of fs.readdirSync(scenarioDir)) {
-        libsumo.FS.writeFile('/scenario/' + name, fs.readFileSync(path.join(scenarioDir, name)));
+        if (fs.statSync(path.join(scenarioDir, name)).isFile()) {
+            libsumo.FS.writeFile('/scenario/' + name, fs.readFileSync(path.join(scenarioDir, name)));
+        }
     }
 
     const version = libsumo.Simulation.getVersion();
     console.log(`${version.softwareVersion} (TraCI API version ${version.apiVersion})`);
 
-    libsumo.Simulation.load(['-c', '/scenario/example.sumocfg', '--no-step-log', '--xml-validation', 'never']);
+    libsumo.Simulation.load(['-c', '/scenario/sumo.sumocfg', '--no-step-log', '--xml-validation', 'never']);
     assert.ok(libsumo.Simulation.isLoaded(), 'simulation should be loaded');
 
     // --- the network is available right after loading ---
@@ -101,6 +105,7 @@ createLibsumo().then((libsumo) => {
         }
         assert.ok(libsumo.Vehicle.getIDList().includes(vehID), 'the inspected vehicle is still running');
         checkClose(libsumo.Vehicle.getSpeed(vehID), 3.0, 1e-6, 'speed set via setSpeed');
+        assert.ok(expectedOutput.includes(`inspected vehicle ${vehID} speed 3.00`), 'the same vehicle as in the native build');
         libsumo.Vehicle.setSpeed(vehID, -1);
         console.log(`inspected vehicle ${vehID} of type ${libsumo.Vehicle.getTypeID(vehID)} ` +
                     `on edge ${libsumo.Vehicle.getRoadID(vehID)}`);
@@ -123,8 +128,10 @@ createLibsumo().then((libsumo) => {
             }
         }
     }
-    console.log(`simulated ${steps} steps, ${departed} vehicles departed, ${arrived} arrived, ` +
-                `at most ${maxRunning} at the same time`);
+    const summary = `simulated ${steps} steps, ${departed} vehicles departed, ${arrived} arrived, ` +
+                    `at most ${maxRunning} at the same time`;
+    console.log(summary);
+    assert.ok(expectedOutput.includes(summary), 'the simulation should match the native build (output.complex)');
     assert.ok(departed > 0, 'vehicles should have departed');
     assert.ok(arrived > 0, 'vehicles should have arrived');
 
@@ -133,6 +140,7 @@ createLibsumo().then((libsumo) => {
     if (tlsIDs.length > 0) {
         const tlsID = tlsIDs[0];
         const state = libsumo.TrafficLight.getRedYellowGreenState(tlsID);
+        assert.ok(expectedOutput.includes(`traffic light ${tlsID} state ${state}`), 'the signal state should match the native build');
         assert.ok(state.length > 0, 'a traffic light has a state string');
         const logics = libsumo.TrafficLight.getAllProgramLogics(tlsID);
         assert.ok(logics.length > 0 && logics[0].phases.length > 0, 'a traffic light has phases');

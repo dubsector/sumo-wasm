@@ -48,7 +48,7 @@ build_config/wasm/README.md for how to serve it.
 <script>
 'use strict';
 
-const SCENARIO = ['example.sumocfg', 'net.net.xml', 'routes.rou.xml'];
+const SCENARIO = ['sumo.sumocfg', 'net.net.xml', 'input_routes.rou.xml'];
 const canvas = document.getElementById('canvas');
 const context = canvas.getContext('2d');
 const status = document.getElementById('status');
@@ -75,7 +75,7 @@ function fitToCanvas(boundary) {
 
 function loadScenario() {
     setRunning(false);
-    libsumo.Simulation.load(['-c', '/scenario/example.sumocfg', '--no-step-log', '--xml-validation', 'never']);
+    libsumo.Simulation.load(['-c', '/scenario/sumo.sumocfg', '--no-step-log', '--xml-validation', 'never']);
     transform = fitToCanvas(libsumo.Simulation.getNetBoundary());
 
     // the network never moves, so it is transformed once into a reusable path

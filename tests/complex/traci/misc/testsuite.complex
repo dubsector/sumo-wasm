@@ -59,3 +59,6 @@ reload_subscriptions
 
 # verify client command packing without a running simulation
 serialization
+
+# the scenario of the WebAssembly build, build_config/wasm/test_libsumo.js compares with its output
+wasm_example
