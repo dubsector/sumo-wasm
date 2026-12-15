@@ -61,11 +61,14 @@ while (libsumo.Simulation.getMinExpectedNumber() > 0) {
 libsumo.Simulation.close();
 ```
 
-The domains `Simulation`, `Edge`, `Lane`, `Junction`, `Route`, `Vehicle`,
-`VehicleType`, `Person`, `TrafficLight`, `InductionLoop`, `LaneArea`,
-`MultiEntryExit`, `Poi` and `Polygon` are available as properties of the
-module. A runnable browser example which draws the network and the vehicles on
-a canvas is in
+All domains of the [C++ API](Libsumo.md) except `GUI` are available as
+properties of the module (`Simulation`, `Edge`, `Lane`, `Vehicle`, `Person`,
+`TrafficLight`, `BusStop`, `ParkingArea`, `Calibrator`, ...; the `POI` domain
+is called `Poi`), and `libsumo.constants` holds the
+[TraCI constants](TraCI/Protocol.md), for example `libsumo.constants.VAR_SPEED`.
+The bindings are generated from the libsumo headers at build time, so every
+function of the C++ API is there under the same name. A runnable browser example
+which draws the network and the vehicles on a canvas is in
 [{{SUMO}}/build_config/wasm/demo]({{Source}}build_config/wasm/demo), a Node.js
 smoke test in
 [test_libsumo.js]({{Source}}build_config/wasm/test_libsumo.js).
@@ -75,16 +78,32 @@ smoke test in
 - Everything returning a list gives a plain JavaScript `Array`, and a plain
   array is accepted wherever a list is expected. Nothing has to be freed by hand.
 - Result structures are plain objects, a position is `{x, y, z}`, a colour is
-  `{r, g, b, a}`.
+  `{r, g, b, a}`. Pairs become two element arrays, maps become objects.
+  `Vehicle.getLeader` and `Vehicle.getFollower` return `{id, dist}`, with
+  `id` being empty if there is none.
 - Errors are regular `Error` objects with `name` set to `TraCIError`, so
   `try`/`catch` and `error.message` behave as expected.
-- Optional arguments do not exist, since embind cannot express default values.
-  Every parameter of a bound function has to be passed. For the most common
-  calls a shorter signature is bound instead, for example
-  `Vehicle.getPosition(vehID)`. Calling a function with the wrong number of
-  arguments throws a `TypeError` naming the expected count.
-- Subscriptions are not bound. Since there is no socket in between, calling the
-  getters in a loop is cheap.
+- Optional arguments can be left out at the end, the defaults of the C++ API
+  are filled in. Keyword arguments do not exist. Calling a function with too
+  few or too many arguments throws a `TypeError` naming the expected count.
+- Subscriptions work like in the C++ API. The results are plain objects keyed
+  by the variable id:
+
+```js
+libsumo.Vehicle.subscribe(vehID, [libsumo.constants.VAR_SPEED, libsumo.constants.VAR_POSITION]);
+libsumo.Simulation.step(0);
+const results = libsumo.Vehicle.getSubscriptionResults(vehID);
+console.log(results[libsumo.constants.VAR_SPEED], results[libsumo.constants.VAR_POSITION]);
+```
+
+  Subscription parameters are given as an object, for example
+  `{[libsumo.constants.VAR_LEADER]: 100}` for the distance of a leader
+  subscription, using the same type tags as the Python API where needed
+  (`["i", 3]` for an integer). Since there is no socket in between, calling the
+  getters in a loop is just as cheap.
+- `Simulation.start`, `Simulation.init`, `Simulation.switchConnection` and
+  `Simulation.setOrder` are not available, they only make sense for a
+  connection to another SUMO process. Use `Simulation.load` instead.
 
 ## Limitations
 

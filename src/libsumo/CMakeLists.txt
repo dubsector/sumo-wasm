@@ -283,7 +283,15 @@ if (EMSCRIPTEN)
     # The JavaScript / WebAssembly module. Build it with
     #   cmake --build <builddir> --target libsumojs
     # which yields bin/libsumo.js together with bin/libsumo.wasm.
-    add_executable(libsumojs libsumo_wasm.cpp)
+    # the domains and their default arguments are generated from the libsumo headers
+    set(WASM_API ${CMAKE_CURRENT_BINARY_DIR}/libsumo_wasm_bindings)
+    file(GLOB LIBSUMO_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/*.h)
+    add_custom_command(OUTPUT ${WASM_API}.h ${WASM_API}.js
+        COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/build_config/libsumoWasmBindings.py ${CMAKE_CURRENT_SOURCE_DIR} ${WASM_API}
+        DEPENDS ${CMAKE_SOURCE_DIR}/tools/build_config/libsumoWasmBindings.py ${LIBSUMO_HEADERS}
+        COMMENT "Generating the libsumo WebAssembly bindings")
+    add_executable(libsumojs libsumo_wasm.cpp ${WASM_API}.h)
+    target_include_directories(libsumojs PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     add_dependencies(libsumojs generate-version-h)
     # libsumostatic and the simulation libraries reference each other, see sumo_exe_libs above
     target_link_libraries(libsumojs -Wl,--whole-archive libsumostatic -Wl,--no-whole-archive)
@@ -309,9 +317,10 @@ if (EMSCRIPTEN)
         # the default also includes the standalone shell, which we never target
         -sENVIRONMENT=web,worker,node
     )
-    # throws the errors parked by libsumo_wasm.cpp and checks the argument counts
-    target_link_options(libsumojs PRIVATE --post-js ${CMAKE_CURRENT_SOURCE_DIR}/libsumo_wasm_post.js)
-    set_target_properties(libsumojs PROPERTIES LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/libsumo_wasm_post.js)
+    # the generated argument counts, defaults and constants, and the wrapper which uses them
+    # to fill in default arguments and throws the errors parked by libsumo_wasm.cpp
+    target_link_options(libsumojs PRIVATE --pre-js ${WASM_API}.js --post-js ${CMAKE_CURRENT_SOURCE_DIR}/libsumo_wasm_post.js)
+    set_target_properties(libsumojs PROPERTIES LINK_DEPENDS "${WASM_API}.js;${CMAKE_CURRENT_SOURCE_DIR}/libsumo_wasm_post.js")
     if (WASM_ES6_MODULE)
         target_link_options(libsumojs PRIVATE -sEXPORT_ES6=1)
     endif ()

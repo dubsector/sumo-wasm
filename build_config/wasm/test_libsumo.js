@@ -181,6 +181,51 @@ createLibsumo().then((libsumo) => {
     // --- a wrong number of arguments is reported as such ---
     assert.throws(() => libsumo.Vehicle.getSpeed(), /expects 1 argument/);
 
+    // --- every function of the C++ API is bound ---
+    const api = libsumo.__libsumoApi;
+    let functionCount = 0;
+    for (const domain of Object.keys(api)) {
+        for (const name of Object.keys(api[domain])) {
+            assert.strictEqual(typeof libsumo[domain][name], 'function', `${domain}.${name} should be bound`);
+            functionCount++;
+        }
+    }
+    assert.ok(functionCount > 800, 'the whole API should be bound');
+    assert.strictEqual(libsumo.constants.VAR_SPEED, 0x40, 'the TraCI constants are available');
+
+    // --- optional arguments can be left out ---
+    libsumo.Route.add('wasm_route', [edges[0]]);
+    libsumo.Vehicle.add('wasm_vehicle', 'wasm_route');
+    assert.strictEqual(libsumo.Vehicle.getTypeID('wasm_vehicle'), 'DEFAULT_VEHTYPE', 'the default type is filled in');
+    libsumo.Vehicle.add('wasm_vehicle2', 'wasm_route', 'car', 'now', 'first', 'base', '0');
+    assert.throws(() => libsumo.Vehicle.add('only_one_argument'), /expects 2 to 19 arguments/);
+    const someVehicle = libsumo.Vehicle.getIDList()[0];
+    assert.strictEqual(typeof libsumo.Vehicle.getPosition(someVehicle, true).z, 'number', 'an optional argument can be given');
+
+    // --- subscriptions ---
+    const C = libsumo.constants;
+    const subscribed = libsumo.Vehicle.getIDList()[0];
+    libsumo.Vehicle.subscribe(subscribed, [C.VAR_SPEED, C.VAR_POSITION, C.VAR_ROAD_ID]);
+    libsumo.Vehicle.subscribe(subscribed, [C.VAR_LEADER], C.INVALID_DOUBLE_VALUE, C.INVALID_DOUBLE_VALUE,
+                              {[C.VAR_LEADER]: 50});
+    libsumo.Simulation.subscribe([C.VAR_DEPARTED_VEHICLES_IDS, C.VAR_TIME]);
+    libsumo.Edge.subscribeContext(edges[0], C.CMD_GET_VEHICLE_VARIABLE, 100, [C.VAR_SPEED]);
+    libsumo.Simulation.step(0);
+    const results = libsumo.Vehicle.getSubscriptionResults(subscribed);
+    checkClose(results[C.VAR_SPEED], libsumo.Vehicle.getSpeed(subscribed), 1e-9, 'subscribed speed');
+    checkClose(results[C.VAR_POSITION].x, libsumo.Vehicle.getPosition(subscribed).x, 1e-9, 'subscribed position');
+    assert.strictEqual(results[C.VAR_ROAD_ID], libsumo.Vehicle.getRoadID(subscribed));
+    assert.strictEqual(typeof results[C.VAR_LEADER].dist, 'number', 'a leader subscription gives {id, dist} like getLeader');
+    assert.ok(subscribed in libsumo.Vehicle.getAllSubscriptionResults());
+    const simResults = libsumo.Simulation.getSubscriptionResults();
+    checkClose(simResults[C.VAR_TIME], libsumo.Simulation.getTime(), 1e-9, 'subscribed time');
+    assert.ok(Array.isArray(simResults[C.VAR_DEPARTED_VEHICLES_IDS]));
+    assert.strictEqual(typeof libsumo.Edge.getContextSubscriptionResults(edges[0]), 'object');
+    libsumo.Vehicle.unsubscribe(subscribed);
+    libsumo.Simulation.step(0);
+    assert.ok(!(subscribed in libsumo.Vehicle.getAllSubscriptionResults()), 'unsubscribe removes the results');
+    console.log(`subscriptions: ${Object.keys(results).length} vehicle variables, ${functionCount} functions bound`);
+
     // --- writing output works through the in memory file system ---
     libsumo.Simulation.saveState('/scenario/state.xml');
     assert.ok(libsumo.FS.readFile('/scenario/state.xml').length > 0, 'the state file should not be empty');

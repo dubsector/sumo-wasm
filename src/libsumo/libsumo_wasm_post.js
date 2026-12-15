@@ -11,29 +11,51 @@
 // SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 
 // @file    libsumo_wasm_post.js
+// @author  dubsector
 // @date    14.12.2026
 //
 // Appended to libsumo.js by the linker (--post-js). Wraps every function of
 // the libsumo domains so that
+//  - optional arguments can be left out like in the other libsumo bindings:
+//    the default values of the C++ API are filled in from the table which
+//    tools/build_config/libsumoWasmBindings.py generated from the headers
+//    (prepended with --pre-js as Module.__libsumoApi),
+//  - a call with an unsuitable number of arguments fails with a message saying
+//    how many are expected,
+//  - the overloads of the C++ API (Simulation.subscribe and
+//    Simulation.getSubscriptionResults) are picked by their arguments, and
 //  - a libsumo error parked by the C++ side (see recordCurrentError in
 //    libsumo_wasm.cpp) is thrown as an Error named TraCIError, after the
-//    WebAssembly call has returned and cleaned up its stack, and
-//  - a call with the wrong number of arguments fails with a message saying
-//    how many are expected (embind cannot express C++ default arguments, so
-//    every parameter has to be passed).
+//    WebAssembly call has returned and cleaned up its stack.
 
 (function () {
-    const domains = ['Simulation', 'Edge', 'Lane', 'Junction', 'Route', 'Vehicle', 'VehicleType', 'Person',
-                     'TrafficLight', 'InductionLoop', 'LaneArea', 'MultiEntryExit', 'Poi', 'Polygon'];
+    function copy(value) {
+        return typeof value === 'object' && value !== null ? JSON.parse(JSON.stringify(value)) : value;
+    }
 
-    function wrap(domainName, name, fn) {
-        const expected = fn.argCount;
+    function describe(variants) {
+        return variants.map(([, total, required]) => required === total ? `${total}` : `${required} to ${total}`).join(' or ');
+    }
+
+    function wrap(domainName, name, domain, variants) {
+        const targets = variants.map(([boundName, total, required, firstIsString, defaults]) =>
+            ({fn: domain[boundName], total, required, firstIsString, defaults}));
         const wrapped = function (...args) {
-            if (expected !== undefined && args.length !== expected) {
-                throw new TypeError(`${domainName}.${name} expects ${expected} argument${expected === 1 ? '' : 's'} ` +
-                                    `but got ${args.length} (optional arguments of the C++ API have to be passed as well)`);
+            let target = null;
+            for (const candidate of targets) {
+                if (args.length >= candidate.required && args.length <= candidate.total &&
+                        (targets.length === 1 || args.length === 0 || (typeof args[0] === 'string') === candidate.firstIsString)) {
+                    target = candidate;
+                    break;
+                }
             }
-            const result = fn.apply(this, args);
+            if (target === null) {
+                throw new TypeError(`${domainName}.${name} expects ${describe(variants)} argument${variants.length === 1 && variants[0][1] === 1 ? '' : 's'} but got ${args.length}`);
+            }
+            for (let i = args.length; i < target.total; i++) {
+                args.push(copy(target.defaults[i - target.required]));
+            }
+            const result = target.fn.apply(this, args);
             const message = Module['__libsumoError'];
             if (message !== undefined) {
                 Module['__libsumoError'] = undefined;
@@ -44,22 +66,31 @@
             return result;
         };
         Object.defineProperty(wrapped, 'name', {value: name});
-        wrapped.argCount = expected;
+        wrapped.argCount = Math.max(...variants.map((v) => v[1]));
+        wrapped.requiredArgCount = Math.min(...variants.map((v) => v[2]));
+        wrapped.__libsumoWrapped = true;
         return wrapped;
     }
 
     function wrapAll() {
-        for (const domainName of domains) {
+        const api = Module['__libsumoApi'];
+        for (const domainName of Object.keys(api)) {
             const domain = Module[domainName];
             if (!domain) {
                 continue;
             }
-            for (const name of Object.getOwnPropertyNames(domain)) {
-                const fn = domain[name];
-                if (typeof fn === 'function' && name !== 'prototype' && !fn.__libsumoWrapped) {
-                    domain[name] = wrap(domainName, name, fn);
-                    domain[name].__libsumoWrapped = true;
+            for (const name of Object.keys(api[domainName])) {
+                const variants = api[domainName][name];
+                if (domain[name] && domain[name].__libsumoWrapped) {
+                    continue;
                 }
+                const wrapped = wrap(domainName, name, domain, variants);
+                for (const [boundName] of variants) {
+                    if (boundName !== name) {
+                        delete domain[boundName];
+                    }
+                }
+                domain[name] = wrapped;
             }
         }
     }
