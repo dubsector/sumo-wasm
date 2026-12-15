@@ -88,7 +88,8 @@ fetch the `.wasm`):
 
 ```bash
 cp ../../build-wasm/bin/libsumo.js ../../build-wasm/bin/libsumo.wasm demo/
-cp -r example demo/
+mkdir -p demo/example
+cp ../../tests/complex/traci/misc/wasm_example/*.xml ../../tests/complex/traci/misc/wasm_example/sumo.sumocfg demo/example/
 python3 -m http.server -d demo 8000
 ```
 
@@ -109,6 +110,6 @@ Python ones and what the WebAssembly build cannot do is described in
 |------|---------|
 | `build_dependencies.sh` | cross compiles Xerces-C and zlib |
 | `build.sh` | configures and builds the `libsumojs` target |
-| `test_libsumo.js` | Node.js smoke test |
+| `test_libsumo.js` | Node.js test, compares with the native results of the test below |
 | `demo/index.html` | browser demo drawing the simulation on a canvas |
-| `example/` | a small grid scenario used by the test and the demo |
+| `../../tests/complex/traci/misc/wasm_example` | the grid scenario used by the test and the demo, a regular TraCI test |
