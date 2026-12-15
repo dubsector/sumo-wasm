@@ -210,6 +210,21 @@ createLibsumo().then((libsumo) => {
     const someVehicle = libsumo.Vehicle.getIDList()[0];
     assert.strictEqual(typeof libsumo.Vehicle.getPosition(someVehicle, true).z, 'number', 'an optional argument can be given');
 
+    // --- overloads with the same number of arguments are told apart by the kind of the arguments ---
+    const lane = libsumo.Lane.getIDList().find((l) => !l.startsWith(':'));
+    libsumo.Lane.setDisallowed(lane, ['bicycle', 'pedestrian']);
+    assert.deepStrictEqual(libsumo.Lane.getDisallowed(lane).sort(), ['bicycle', 'pedestrian'], 'a list of classes');
+    libsumo.Lane.setDisallowed(lane, 'bicycle');
+    assert.deepStrictEqual(libsumo.Lane.getDisallowed(lane), ['bicycle'], 'a single class');
+    libsumo.Lane.setDisallowed(lane, []);
+    const currentEdge = libsumo.Vehicle.getRoadID(someVehicle);
+    assert.ok(!currentEdge.startsWith(':'), `${someVehicle} should not be on a junction`);
+    // the edges already passed stay in the route
+    libsumo.Vehicle.setRoute(someVehicle, [currentEdge]);
+    assert.strictEqual(libsumo.Vehicle.getRoute(someVehicle).at(-1), currentEdge, 'setRoute with a list of edges');
+    libsumo.Vehicle.setRoute(someVehicle, currentEdge);
+    assert.strictEqual(libsumo.Vehicle.getRoute(someVehicle).at(-1), currentEdge, 'setRoute with a single edge');
+
     // --- subscriptions ---
     const C = libsumo.constants;
     const subscribed = libsumo.Vehicle.getIDList()[0];
